@@ -1,0 +1,206 @@
+/Users/br.3.nd.on/Projects/ZBIF/zb36-platform/.venv/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+================================================================
+wrote /Users/br.3.nd.on/Projects/tsime/secrets/scorer.key (mode 0600)
+ZB-36 PROTOTYPE: end to end run
+================================================================
+
+[1] Organiser creates a competition, uploading three files
+  create
+    HTTP 200  {
+  "competition": "crop-yield",
+  "rows": 1000,
+  "solution": "encrypted at rest",
+  "bytes_stored": 8027
+}
+
+[2] Can the web application read the answers?
+  ciphertext stored: 8027 bytes, nonce 12 bytes
+  plaintext found in the database file: False
+  plaintext found in any file under data/: no
+  app.py references the key path: False
+  key file mode: 0o600
+
+[3] Worker refuses to run if the key is world readable
+  exit 1: refusing to start: /Users/br.3.nd.on/Projects/tsime/secrets/scorer.key is mode 0o644, must be 0600
+
+[4] A valid submission is validated, scored and ranked, timing included
+  submission v1
+    HTTP 200  {
+  "submission": 1,
+  "version": 1,
+  "status": "scored",
+  "metric": "accuracy",
+  "score": 0.831,
+  "rows_scored": 1000,
+  "note": "Only the aggregate score is returned. No row level results are exposed."
+}
+  round trip including validation and scoring: 71 ms
+
+[5] Same person, second email account, tries a different team
+  second account, different team
+    HTTP 409  {
+  "detail": {
+    "errors": [
+      "You already belong to a team in this competition (Tsime Labs). One team per person per competition. Ask the organiser for an exception."
+    ]
+  }
+}
+
+[6] Same person, second account, correct team: allowed, but shares the identity and the caps
+  second account, same team
+    HTTP 200  {
+  "submission": 2,
+  "version": 2,
+  "status": "scored",
+  "metric": "accuracy",
+  "score": 0.879,
+  "rows_scored": 1000,
+  "note": "Only the aggregate score is returned. No row level results are exposed."
+}
+  accounts on file: 2, distinct identities used for submissions: 1
+
+[7] A second person, own phone, own team
+  carol v1
+    HTTP 200  {
+  "submission": 3,
+  "version": 1,
+  "status": "scored",
+  "metric": "accuracy",
+  "score": 0.818,
+  "rows_scored": 1000,
+  "note": "Only the aggregate score is returned. No row level results are exposed."
+}
+
+[8] Bad files are rejected with actionable messages, and nothing row level
+  wrong columns (v3)
+    HTTP 422  {
+  "submission": 4,
+  "version": 3,
+  "status": "rejected",
+  "errors": [
+    "Missing column: target. Expected exactly: id, target."
+  ]
+}
+  duplicate ids (v4)
+    HTTP 422  {
+  "submission": 5,
+  "version": 4,
+  "status": "rejected",
+  "errors": [
+    "Duplicate IDs: 1010. Each ID must appear once."
+  ]
+}
+  empty prediction (v5)
+    HTTP 422  {
+  "submission": 6,
+  "version": 5,
+  "status": "rejected",
+  "errors": [
+    "Row 869 has no prediction."
+  ]
+}
+  label out of range (v6)
+    HTTP 422  {
+  "submission": 7,
+  "version": 6,
+  "status": "rejected",
+  "errors": [
+    "Column target must be 0 or 1. Row 45 contains \"yes\"."
+  ]
+}
+
+[9] Row count mismatch and unknown IDs, from the second person
+  missing rows
+    HTTP 422  {
+  "submission": 8,
+  "version": 2,
+  "status": "rejected",
+  "errors": [
+    "Expected 1000 rows. Found 995. Missing IDs: 1996, 1997, 1998, and 2 more."
+  ]
+}
+  unknown id
+    HTTP 422  {
+  "submission": 9,
+  "version": 3,
+  "status": "rejected",
+  "errors": [
+    "Expected 1000 rows. Found 1001. Row count does not match the test set.",
+    "Unknown IDs not in the test set: 999999."
+  ]
+}
+
+[10a] A non CSV file is refused by extension
+  xlsx upload
+    HTTP 422  {
+  "submission": 10,
+  "version": 4,
+  "status": "rejected",
+  "errors": [
+    "File must be a .csv. Received .xlsx."
+  ]
+}
+
+[10] The daily cap, counted on the identity
+  alice v7
+    HTTP 429  {
+  "detail": {
+    "errors": [
+      "Daily limit reached: 6 of 6 submissions used today. The limit is per verified person and resets at midnight CAT."
+    ]
+  }
+}
+  carol, a different identity, still has her own quota:
+  carol v2
+    HTTP 200  {
+  "submission": 11,
+  "version": 5,
+  "status": "scored",
+  "metric": "accuracy",
+  "score": 0.669,
+  "rows_scored": 1000,
+  "note": "Only the aggregate score is returned. No row level results are exposed."
+}
+
+[11] Leaderboard: best valid score per team
+{
+  "competition": "Zimbabwe Crop Yield Prediction",
+  "metric": "accuracy",
+  "teams": 2,
+  "leaderboard": [
+    {
+      "rank": 1,
+      "team": "Tsime Labs",
+      "best_score": 0.879,
+      "best_version": 2,
+      "last_updated": "2026-12-03T11:47:58+00:00"
+    },
+    {
+      "rank": 2,
+      "team": "Mhondoro Analytics",
+      "best_score": 0.818,
+      "best_version": 1,
+      "last_updated": "2026-12-03T11:47:58+00:00"
+    }
+  ]
+}
+
+[12] Organiser audit trail
+  v1  Tsime Labs           +263771234567   scored    0.831    pred_v1.csv
+  v2  Tsime Labs           +263771234567   scored    0.879    pred_v2.csv
+  v1  Mhondoro Analytics   +263782000111   scored    0.818    pred_carol.csv
+  v3  Tsime Labs           +263771234567   rejected  None     pred.csv
+  v4  Tsime Labs           +263771234567   rejected  None     pred.csv
+  v5  Tsime Labs           +263771234567   rejected  None     pred.csv
+  v6  Tsime Labs           +263771234567   rejected  None     pred.csv
+  v2  Mhondoro Analytics   +263782000111   rejected  None     pred_short.csv
+  v3  Mhondoro Analytics   +263782000111   rejected  None     pred_extra.csv
+  v4  Mhondoro Analytics   +263782000111   rejected  None     predictions.xlsx
+  v5  Mhondoro Analytics   +263782000111   scored    0.669    pred_carol2.csv
+
+  validation message codes recorded: bad_extension=1, bad_label=1, duplicate_ids=1, empty_value=1, missing_column=1, row_count=2, unknown_ids=1
+
+================================================================
+All assertions passed. Every number above came from a real run.
+================================================================
